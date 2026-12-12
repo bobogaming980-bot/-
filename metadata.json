@@ -1,0 +1,6 @@
+{
+  "name": "وصلة — منصة روابط التواصل الاجتماعي",
+  "description": "منصة عصرية لتجميع كل روابط التواصل الاجتماعي والأعمال في صفحة واحدة مع رموز تعبيرية مخصصة لكل رابط ومشاركة فورية.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

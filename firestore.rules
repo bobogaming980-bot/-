@@ -1,0 +1,235 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net: Default deny all reads and writes
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Primitive Helpers ---
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidHandle(handle) {
+      return handle is string && handle.size() >= 3 && handle.size() <= 32 && handle.matches('^[a-z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(ownerId) {
+      return isVerifiedUser() && request.auth.uid == ownerId;
+    }
+
+    // --- Validation Blueprints ---
+    function isValidProfile(data) {
+      return data.keys().hasAll([
+          'ownerId', 'handle', 'displayName', 'bio',
+          'avatarPreset', 'avatarUrl', 'themeId', 'layoutMode',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'handle', 'displayName', 'bio',
+          'avatarPreset', 'avatarUrl', 'themeId', 'layoutMode',
+          'createdAt', 'updatedAt'
+        ])
+        && data.ownerId is string
+        && data.ownerId == request.auth.uid
+        && isValidId(data.ownerId)
+        && isValidHandle(data.handle)
+        && data.displayName is string
+        && data.displayName.size() >= 1
+        && data.displayName.size() <= 60
+        && data.bio is string
+        && data.bio.size() <= 180
+        && data.avatarPreset is string
+        && data.avatarPreset in ['portrait_male', 'portrait_female', 'monogram', 'google_photo']
+        && data.avatarUrl is string
+        && data.avatarUrl.size() <= 500
+        && (data.avatarUrl == '' || data.avatarUrl.matches('^https://.+$'))
+        && data.themeId is string
+        && data.themeId in ['paper', 'midnight', 'sand', 'cobalt']
+        && data.layoutMode is string
+        && data.layoutMode in ['list', 'bento']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidHandleReservation(data, handle) {
+      return data.keys().hasAll(['handle', 'ownerId', 'createdAt'])
+        && data.keys().hasOnly(['handle', 'ownerId', 'createdAt'])
+        && isValidHandle(data.handle)
+        && data.handle == handle
+        && data.ownerId is string
+        && data.ownerId == request.auth.uid
+        && isValidId(data.ownerId)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidSocialLink(data) {
+      return data.keys().hasAll([
+          'ownerId', 'title', 'subtitle', 'url', 'platform',
+          'iconId', 'category', 'accentColor', 'order',
+          'isActive', 'isFeatured', 'clicks', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'title', 'subtitle', 'url', 'platform',
+          'iconId', 'category', 'accentColor', 'order',
+          'isActive', 'isFeatured', 'clicks', 'createdAt', 'updatedAt'
+        ])
+        && data.ownerId is string
+        && data.ownerId == request.auth.uid
+        && isValidId(data.ownerId)
+        && data.title is string
+        && data.title.size() >= 1
+        && data.title.size() <= 80
+        && data.subtitle is string
+        && data.subtitle.size() <= 100
+        && data.url is string
+        && data.url.size() >= 4
+        && data.url.size() <= 500
+        && data.url.matches('^(https?://|mailto:|tel:).+$')
+        && data.platform is string
+        && data.platform.size() >= 1
+        && data.platform.size() <= 32
+        && data.platform.matches('^[a-z0-9_\\-]+$')
+        && data.iconId is string
+        && data.iconId.size() >= 1
+        && data.iconId.size() <= 40
+        && data.iconId.matches('^[a-z0-9_\\-]+$')
+        && data.category is string
+        && data.category in ['social', 'media', 'work', 'contact']
+        && data.accentColor is string
+        && data.accentColor.size() == 7
+        && data.accentColor.matches('^#[0-9a-fA-F]{6}$')
+        && data.order is int
+        && data.order >= 0
+        && data.order <= 1000
+        && data.isActive is bool
+        && data.isFeatured is bool
+        && data.clicks is int
+        && data.clicks >= 0
+        && data.clicks <= 100000000
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // --- Collection: /profiles/{profileId} ---
+    match /profiles/{profileId} {
+      // Single-doc public read (no PII stored in profiles; list is disallowed to prevent scraping)
+      allow get: if isValidId(profileId);
+
+      allow create: if isOwner(profileId)
+        && isValidId(profileId)
+        && isValidProfile(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && getAfter(/databases/$(database)/documents/handles/$(incoming().handle)).data.ownerId == request.auth.uid;
+
+      allow update: if isOwner(profileId)
+        && isValidId(profileId)
+        && isValidProfile(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          // Action 1: Update profile details without changing handle
+          (
+            incoming().handle == existing().handle
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'displayName', 'bio', 'avatarPreset', 'avatarUrl', 'themeId', 'layoutMode', 'updatedAt'
+            ])
+          ) ||
+          // Action 2: Update handle (requires new handle reservation owned by user in same batch)
+          (
+            incoming().handle != existing().handle
+            && getAfter(/databases/$(database)/documents/handles/$(incoming().handle)).data.ownerId == request.auth.uid
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'handle', 'displayName', 'bio', 'avatarPreset', 'avatarUrl', 'themeId', 'layoutMode', 'updatedAt'
+            ])
+          )
+        );
+
+      allow delete: if isOwner(profileId) && isValidId(profileId);
+
+      // --- Subcollection: /profiles/{profileId}/links/{linkId} ---
+      match /links/{linkId} {
+        function isProfileOwner() {
+          return isOwner(profileId)
+            && exists(/databases/$(database)/documents/profiles/$(profileId))
+            && get(/databases/$(database)/documents/profiles/$(profileId)).data.ownerId == request.auth.uid;
+        }
+
+        // Public visitors can read only active links; owner can read all links
+        allow get: if isValidId(profileId) && isValidId(linkId)
+          && (resource == null || existing().isActive == true || isProfileOwner());
+
+        allow list: if resource.data.isActive == true
+          || (isOwner(profileId) && resource.data.ownerId == request.auth.uid);
+
+        allow create: if isValidId(profileId)
+          && isValidId(linkId)
+          && isOwner(profileId)
+          && isValidSocialLink(incoming())
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && exists(/databases/$(database)/documents/profiles/$(profileId))
+          && get(/databases/$(database)/documents/profiles/$(profileId)).data.ownerId == request.auth.uid;
+
+        allow update: if isValidId(profileId)
+          && isValidId(linkId)
+          && isOwner(profileId)
+          && isValidSocialLink(incoming())
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && exists(/databases/$(database)/documents/profiles/$(profileId))
+          && get(/databases/$(database)/documents/profiles/$(profileId)).data.ownerId == request.auth.uid
+          && (
+            // Action 1: Edit link content, icon, or visibility
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'title', 'subtitle', 'url', 'platform', 'iconId', 'category',
+              'accentColor', 'order', 'isActive', 'isFeatured', 'updatedAt'
+            ]) ||
+            // Action 2: Increment test/preview click counter
+            (
+              incoming().clicks == existing().clicks + 1
+              && incoming().diff(existing()).affectedKeys().hasOnly(['clicks', 'updatedAt'])
+            )
+          );
+
+        allow delete: if isValidId(profileId)
+          && isValidId(linkId)
+          && isProfileOwner();
+      }
+    }
+
+    // --- Collection: /handles/{handle} ---
+    match /handles/{handle} {
+      allow get: if isValidHandle(handle);
+
+      allow create: if isVerifiedUser()
+        && isValidHandle(handle)
+        && isValidHandleReservation(incoming(), handle)
+        && incoming().createdAt == request.time;
+
+      allow delete: if isVerifiedUser()
+        && isValidHandle(handle)
+        && existing().ownerId == request.auth.uid;
+    }
+  }
+}

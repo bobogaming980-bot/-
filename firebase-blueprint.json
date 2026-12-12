@@ -1,0 +1,223 @@
+{
+  "entities": {
+    "Profile": {
+      "title": "Profile",
+      "description": "Public creator profile for a social links hub page without PII.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the profile owner."
+        },
+        "handle": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 32,
+          "pattern": "^[a-z0-9_\\-]+$",
+          "description": "Unique lowercase URL handle for public profile sharing."
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60,
+          "description": "Public display name shown on the link hub."
+        },
+        "bio": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 180,
+          "description": "Short creator biography or tagline."
+        },
+        "avatarPreset": {
+          "type": "string",
+          "enum": ["portrait_male", "portrait_female", "monogram", "google_photo"],
+          "description": "Selected avatar visual source."
+        },
+        "avatarUrl": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 500,
+          "pattern": "^(|https://.*)$",
+          "description": "Optional HTTPS avatar image URL."
+        },
+        "themeId": {
+          "type": "string",
+          "enum": ["paper", "midnight", "sand", "cobalt"],
+          "description": "Visual surface theme for the public link page."
+        },
+        "layoutMode": {
+          "type": "string",
+          "enum": ["list", "bento"],
+          "description": "Display arrangement for social links."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last update timestamp."
+        }
+      },
+      "required": [
+        "ownerId",
+        "handle",
+        "displayName",
+        "bio",
+        "avatarPreset",
+        "avatarUrl",
+        "themeId",
+        "layoutMode",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "HandleReservation": {
+      "title": "HandleReservation",
+      "description": "Maps a unique lowercase handle to the owning user ID.",
+      "type": "object",
+      "properties": {
+        "handle": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 32,
+          "pattern": "^[a-z0-9_\\-]+$",
+          "description": "Reserved handle string matching the document ID."
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Owner Firebase Auth UID."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server reservation timestamp."
+        }
+      },
+      "required": ["handle", "ownerId", "createdAt"]
+    },
+    "SocialLink": {
+      "title": "SocialLink",
+      "description": "An individual social or web link with an expressive icon and category.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Owner Firebase Auth UID."
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "Link label shown to visitors."
+        },
+        "subtitle": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 100,
+          "description": "Optional short description for the link."
+        },
+        "url": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 500,
+          "pattern": "^(https?://|mailto:|tel:).+$",
+          "description": "Destination URL for the link."
+        },
+        "platform": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32,
+          "pattern": "^[a-z0-9_\\-]+$",
+          "description": "Detected or selected platform identifier."
+        },
+        "iconId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40,
+          "pattern": "^[a-z0-9_\\-]+$",
+          "description": "Expressive icon/symbol identifier representing the link."
+        },
+        "category": {
+          "type": "string",
+          "enum": ["social", "media", "work", "contact"],
+          "description": "Category bucket for visitor filtering."
+        },
+        "accentColor": {
+          "type": "string",
+          "minLength": 7,
+          "maxLength": 7,
+          "pattern": "^#[0-9a-fA-F]{6}$",
+          "description": "Hex accent color for the link icon badge."
+        },
+        "order": {
+          "type": "integer",
+          "description": "Display sort index."
+        },
+        "isActive": {
+          "type": "boolean",
+          "description": "Whether the link is publicly visible."
+        },
+        "isFeatured": {
+          "type": "boolean",
+          "description": "Whether the link renders as a featured highlight card."
+        },
+        "clicks": {
+          "type": "integer",
+          "description": "Tracked click counter."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last update timestamp."
+        }
+      },
+      "required": [
+        "ownerId",
+        "title",
+        "subtitle",
+        "url",
+        "platform",
+        "iconId",
+        "category",
+        "accentColor",
+        "order",
+        "isActive",
+        "isFeatured",
+        "clicks",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/profiles/{profileId}": {
+      "schema": { "$ref": "#/entities/Profile" },
+      "description": "Public creator profiles keyed by Firebase Auth UID."
+    },
+    "/handles/{handle}": {
+      "schema": { "$ref": "#/entities/HandleReservation" },
+      "description": "Unique handle index mapping lowercase handles to profile UIDs."
+    },
+    "/profiles/{profileId}/links/{linkId}": {
+      "schema": { "$ref": "#/entities/SocialLink" },
+      "description": "Social links belonging to a specific creator profile."
+    }
+  }
+}
